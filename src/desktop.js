@@ -16,11 +16,12 @@ const MAX_POLLED_SESSIONS = 12
 // Desktop copies the plugin's desktop/ folder here on the Mac, the helper's Swift source included.
 const PLUGIN_DIR = '~/.hermes/desktop-plugins/airpods-approvals'
 const INSTALLER = `${PLUGIN_DIR}/Install Helper.command`
-const SOURCE_URL = 'https://github.com/cineglobe/hermes-airpods-approvals/tree/v1.3.0/desktop/helper'
+const SOURCE_URL = 'https://github.com/cineglobe/hermes-airpods-approvals/tree/v1.3.1/desktop/helper'
 const INSTALL_MS = 10 * 60 * 1000
+const START_MS = 12000
+// The installer's launch job opens the helper whenever this file in the plugin's data folder changes.
+const START_FILE = 'start'
 const KEY_URL = 'https://aistudio.google.com/apikey'
-const MOTION_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Motion'
-const BLUETOOTH_SETTINGS = 'x-apple.systempreferences:com.apple.Bluetooth-Settings.extension'
 
 const $state = atom({ helper: 'off', output: null, motion: 'undecided', motionAsked: false, motionDenied: false, beats: 0, listening: false, missed: 0, asking: null, last: null, geminiKey: false, test: '' })
 const $settings = atom({ ...DEFAULT_SETTINGS })
@@ -114,10 +115,23 @@ function pairingToken() {
   return plugin.storage.get('token', '')
 }
 
-// Connect makes the token here, starts the helper by opening its app, and offers the token over the
-// local socket. The helper takes it only if it has never been paired or Pair Again is open.
+// Connect makes the token here, starts the helper, and offers the token over the local socket.
+// The helper takes it only if it has never been paired or Pair Again is open.
 function ensureToken() {
   if (!pairingToken()) plugin.storage.set('token', randomHex(32))
+}
+
+// Desktop won't launch an app or a script for a plugin: it shows it in Finder. So this only writes a
+// file, and the launch job added by Install does the opening.
+async function startHelper() {
+  const reply = await plugin.files?.writeText(plugin.files.dataFolder, START_FILE, `${Date.now()}\n`)
+  if (!reply?.ok) {
+    patch({ helper: 'missing' })
+    return
+  }
+  plugin.setTimeout(() => {
+    if (!link.connected && $state.get().helper !== 'installing') patch({ helper: link.refused ? 'refused' : 'missing' })
+  }, START_MS)
 }
 
 async function connectHelper() {
@@ -125,20 +139,17 @@ async function connectHelper() {
   patch({ helper: 'connecting' })
   link.pairSoon()
   link.connect()
-  await plugin.os.openExternal(HELPER_APP)
-  plugin.setTimeout(() => {
-    if (!link.connected && $state.get().helper === 'connecting') patch({ helper: link.refused ? 'refused' : 'missing' })
-  }, 12000)
+  await startHelper()
 }
 
-// Install opens the bundled installer in Terminal, which builds the helper from the source beside it
-// and starts it. Pairing stays open meanwhile, so the plugin connects the moment the helper is up.
+// Install shows the bundled installer in Finder. Double-clicking it builds the helper from the source
+// beside it and starts it. Pairing stays open meanwhile, so the plugin connects the moment it is up.
 async function installHelper() {
   ensureToken()
   patch({ helper: 'installing' })
   link.pairSoon(Date.now(), INSTALL_MS)
   link.connect()
-  if (!(await plugin.os.openExternal(INSTALLER))) {
+  if (!(await plugin.os.revealPath(INSTALLER))) {
     patch({ helper: 'missing' })
     return
   }
@@ -151,7 +162,7 @@ function syncLink() {
   const status = link.status || {}
   const current = $state.get().helper
   patch({
-    helper: link.connected ? 'ready' : link.refused ? 'refused' : current === 'connecting' || current === 'installing' ? current : pairingToken() ? 'waiting' : 'off',
+    helper: link.connected ? 'ready' : link.refused ? 'refused' : current === 'connecting' || current === 'installing' || current === 'missing' ? current : pairingToken() ? 'waiting' : 'off',
     output: status.output || null,
     motionDenied: Boolean(status.motionDenied),
     motion: status.motion || (status.motionDenied ? 'denied' : 'undecided'),
@@ -262,12 +273,12 @@ function StatusChip() {
 }
 
 function helperText(state) {
-  if (state.helper === 'missing') return 'Helper not found. Install builds it on this Mac.'
-  if (state.helper === 'installing') return 'Building in Terminal. This takes about a minute.'
+  if (state.helper === 'missing') return 'Helper didn’t start. Install sets it up again.'
+  if (state.helper === 'installing') return 'Double-click Install Helper in Finder. It builds in Terminal in about a minute.'
   if (state.helper === 'refused') return 'Choose Pair Again in the menu bar, then Connect'
   if (state.helper === 'connecting') return 'Connecting'
   if (state.helper === 'waiting') return 'Helper not running'
-  if (state.helper === 'off') return 'Head tracking needs a small Mac app. Install builds it here from its source, in Terminal. Nothing is downloaded.'
+  if (state.helper === 'off') return 'Head tracking needs a small Mac app. Install shows its installer in Finder, which builds it here from source. Nothing is downloaded.'
   return 'Installed and running'
 }
 
@@ -348,7 +359,7 @@ function MotionRow({ state }) {
     return jsx(ListRow, {
       title: 'Motion access',
       description: 'Turned off. Turn on Hermes AirPods in Privacy & Security, under Motion & Fitness.',
-      action: jsx(Button, { onClick: () => void plugin.os.openExternal(MOTION_SETTINGS), size: 'sm', type: 'button', variant: 'outline', children: 'Open Settings' })
+      action: jsx(Button, { onClick: () => link.send({ type: 'openSettings', pane: 'motion' }), size: 'sm', type: 'button', variant: 'outline', children: 'Open Settings' })
     })
   }
   const allow = () => {
@@ -371,7 +382,7 @@ function AirPodsRow({ state }) {
   return jsx(ListRow, {
     title: 'AirPods',
     description: 'Put them in and connect them to this Mac.',
-    action: jsx(Button, { onClick: () => void plugin.os.openExternal(BLUETOOTH_SETTINGS), size: 'sm', type: 'button', variant: 'outline', children: 'Bluetooth' })
+    action: jsx(Button, { onClick: () => link.send({ type: 'openSettings', pane: 'bluetooth' }), size: 'sm', type: 'button', variant: 'outline', children: 'Bluetooth' })
   })
 }
 
@@ -479,7 +490,7 @@ export default {
     if (pairingToken()) {
       link.connect()
       ctx.setTimeout(() => {
-        if (!link.connected) void ctx.os.openExternal(HELPER_APP)
+        if (!link.connected) void startHelper()
       }, 1500)
     }
   }

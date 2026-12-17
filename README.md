@@ -50,7 +50,7 @@ It reduces misreads rather than removing them. If you nod along to something dur
 - A Mac with Hermes Desktop, and AirPods that report head motion (AirPods Pro, AirPods Max, AirPods 3 and later). macOS only: head tracking is an Apple API.
 - macOS 14 or later, with the Xcode Command Line Tools to build the helper.
 - A Gemini API key, from [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
-- Hermes 0.22.5 or later.
+- Hermes 0.22.6 or later.
 
 ## Install
 
@@ -60,15 +60,17 @@ Install it from **Capabilities → Plugins** in Hermes Desktop (choose **This de
 hermes plugins install cineglobe/hermes-airpods-approvals --enable
 ```
 
-Then open **Settings → Plugins → AirPods Approvals** and press **Install**. Terminal opens and builds the helper app from [its Swift source](https://github.com/cineglobe/hermes-airpods-approvals/tree/v1.3.0/desktop/helper), which ships with the plugin, then starts it, and the plugin connects by itself. Nothing is downloaded, and the app is signed for your Mac only, so it needs no notarisation. Building needs Apple's Command Line Tools; if they're missing, macOS offers to install them.
+Then open **Settings → Plugins → AirPods Approvals** and press **Install**. Finder shows **Install Helper.command**; double-click it. Terminal builds the helper app from [its Swift source](https://github.com/cineglobe/hermes-airpods-approvals/tree/v1.3.1/desktop/helper), which ships with the plugin, then starts it, and the plugin connects by itself. Nothing is downloaded, and the app is signed for your Mac only, so it needs no notarisation. Building needs Apple's Command Line Tools; if they're missing, macOS offers to install them.
 
 The same page then walks through the rest, one step at a time: a Gemini key ([free from Google AI Studio](https://aistudio.google.com/apikey)), Motion access (it says why first, then macOS asks), your AirPods, and a practice round.
+
+**Updating from 1.3.0:** press **Install** once more. Without it, Hermes can't start the helper.
 
 ### Why a helper?
 
 Head motion comes from Apple's `CMHeadphoneMotionManager`, which a Desktop plugin can't reach. macOS also only allows it from a real app started by Launch Services, so the helper is a small app with no window, Dock icon or menu bar item. It's built on your own Mac because the Hermes catalog doesn't accept compiled binaries.
 
-Desktop starts it when it opens, and it quits by itself within 20 seconds of Desktop closing or the plugin being turned off.
+Hermes Desktop won't launch apps for a plugin, so Install also adds a launch job, `~/Library/LaunchAgents/dev.cineglobe.hermes-airpods.plist`. It runs no process of its own: macOS opens the helper when the plugin writes one file in its data folder, which it does when Desktop opens and when you press **Connect**. The helper quits by itself within 20 seconds of Desktop closing or the plugin being turned off.
 
 ### The voice
 
@@ -87,7 +89,7 @@ Prompts are read by Gemini (`gemini-3.8-flash-tts`). The key goes from the setti
 
 ## Uninstall
 
-Turn the plugin off or quit Desktop, and the helper quits. Then delete `~/Applications/Hermes AirPods.app` and `~/Library/Application Support/Hermes AirPods`, remove **Hermes AirPods Gemini key** in Keychain Access, and run `hermes plugins remove airpods-approvals`.
+Turn the plugin off or quit Desktop, and the helper quits. Then remove the launch job with `launchctl bootout gui/$(id -u)/dev.cineglobe.hermes-airpods` and delete `~/Library/LaunchAgents/dev.cineglobe.hermes-airpods.plist`, `~/Applications/Hermes AirPods.app` and `~/Library/Application Support/Hermes AirPods`, remove **Hermes AirPods Gemini key** in Keychain Access, and run `hermes plugins remove airpods-approvals`.
 
 ## Development
 

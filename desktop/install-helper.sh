@@ -32,4 +32,31 @@ cp "$root/helper/Info.plist" "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+
+# Hermes Desktop won't launch apps for a plugin, so a launch job does it: macOS opens the helper when
+# the plugin writes this file, and at no other time.
+label="dev.cineglobe.hermes-airpods"
+data="$HOME/Library/Application Support/Hermes/plugin-files/data/airpods-approvals"
+agent="$HOME/Library/LaunchAgents/$label.plist"
+mkdir -p "$data" "$(dirname "$agent")"
+plutil -create xml1 "$agent"
+plutil -insert Label -string "$label" "$agent"
+plutil -insert AssociatedBundleIdentifiers -string "$label" "$agent"
+plutil -insert ProgramArguments -array "$agent"
+plutil -insert ProgramArguments -string /usr/bin/open -append "$agent"
+plutil -insert ProgramArguments -string -g -append "$agent"
+plutil -insert ProgramArguments -string "$app" -append "$agent"
+plutil -insert WatchPaths -array "$agent"
+plutil -insert WatchPaths -string "$data/start" -append "$agent"
+plutil -insert ThrottleInterval -integer 2 "$agent"
+
+domain="gui/$(id -u)"
+launchctl bootout "$domain/$label" 2>/dev/null || true
+# The old job can take a moment to leave after bootout.
+for attempt in 1 2 3 4 5; do
+  launchctl bootstrap "$domain" "$agent" 2>/dev/null && break
+  [[ $attempt == 5 ]] && { echo "Couldn't add the launch job at $agent" >&2; exit 1; }
+  sleep 1
+done
+
 echo "Installed $app"
