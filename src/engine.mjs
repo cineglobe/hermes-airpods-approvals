@@ -7,7 +7,6 @@
 
 export const HELPER_URL = 'ws://127.0.0.1:47291'
 // Desktop opens a bare local path with macOS, which starts the helper. Custom URL schemes are refused.
-export const HELPER_APP = '~/Applications/Hermes AirPods.app'
 
 export const DEFAULT_SETTINGS = {
   enabled: true,

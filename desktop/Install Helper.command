@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opened by Install in Settings > Plugins > AirPods Approvals.
+# Install in Settings > Plugins > AirPods Approvals shows this file in Finder; double-click it.
 #
 # Head tracking needs a small Mac app, because only a real app can read AirPods motion. This builds
 # it on this Mac from the Swift source in helper/ next to this script, then starts it. Nothing is
@@ -11,7 +11,7 @@ app="$HOME/Applications/Hermes AirPods.app"
 
 echo "AirPods Approvals: building the helper app from source."
 echo "Source: $root/helper"
-echo "Read it online: https://github.com/cineglobe/hermes-airpods-approvals/tree/v1.3.0/desktop/helper"
+echo "Read it online: https://github.com/cineglobe/hermes-airpods-approvals/tree/v1.3.1/desktop/helper"
 echo
 
 # Swift comes with Apple's Command Line Tools. If they're missing, macOS offers to install them.

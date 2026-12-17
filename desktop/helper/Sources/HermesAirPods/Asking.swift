@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import AirPodsCore
 
 /// Runs one question at a time: chime, speech, listening tone, gesture, answer. Only a completed
@@ -71,6 +71,15 @@ final class Asking {
       if message["id"] as? String == active?.id { finish(.cancelled) }
     case "status":
       send(status.merging(["type": "status"]) { a, _ in a })
+    // Desktop only opens web links for a plugin, so the helper opens System Settings for it.
+    case "openSettings":
+      let panes = [
+        "motion": "x-apple.systempreferences:com.apple.preference.security?Privacy_Motion",
+        "bluetooth": "x-apple.systempreferences:com.apple.Bluetooth-Settings.extension",
+      ]
+      if let pane = message["pane"] as? String, let link = panes[pane], let url = URL(string: link) {
+        NSWorkspace.shared.open(url)
+      }
     case "requestMotion":
       guard active == nil else { return }
       motion.requestAccess { [weak self] in
